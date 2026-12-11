@@ -1,0 +1,9 @@
+# Data a zálohy z provozu nikdy do repozitáře
+centralni/data/*
+!centralni/data/.htaccess
+!centralni/data/web.config
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+# Balíček pro správce se dá kdykoli vytvořit znovu
+*.zip

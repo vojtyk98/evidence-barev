@@ -1,0 +1,12 @@
+# Evidence barev – ochrana souborů, které nemají být dostupné z webu.
+<FilesMatch "\.(sqlite|sqlite-wal|sqlite-shm|md)$">
+    Require all denied
+</FilesMatch>
+DirectoryIndex index.html
+# Zákaz vložení aplikace do cizí stránky (ochrana proti clickjackingu).
+<IfModule mod_headers.c>
+    Header always set X-Frame-Options "DENY"
+    Header always set Content-Security-Policy "frame-ancestors 'none'"
+    Header always set X-Content-Type-Options "nosniff"
+    Header always set Referrer-Policy "same-origin"
+</IfModule>
