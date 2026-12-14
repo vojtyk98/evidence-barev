@@ -1427,6 +1427,78 @@
         background: var(--signal);
         color: var(--ink);
       }
+      .scale-bar {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-bottom: 12px;
+        font-size: 13px;
+        color: var(--muted);
+      }
+      .scale-bar select {
+        width: auto;
+        padding: 4px 6px;
+      }
+      .scale-dot {
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        background: var(--line);
+        flex: none;
+      }
+      .scale-dot.on {
+        background: var(--green);
+      }
+      .paint-live {
+        font-family: var(--display);
+        font-size: 56px;
+        font-weight: 700;
+        text-align: center;
+        padding: 12px;
+        border: 3px solid var(--line);
+        border-radius: 6px;
+        margin-bottom: 4px;
+        line-height: 1.1;
+      }
+      .paint-live.stable {
+        border-color: var(--green);
+      }
+      .paint-live small {
+        display: block;
+        font-size: 13px;
+        font-weight: 400;
+        color: var(--muted);
+      }
+      #paintConfirm {
+        width: 100%;
+        font-size: 22px;
+        padding: 18px;
+        margin-top: 12px;
+      }
+      #paintConfirm:disabled {
+        opacity: 0.4;
+      }
+      .pending-banner {
+        background: #fffbd6;
+        border: 1px solid var(--signal);
+        border-left: 6px solid var(--signal);
+        border-radius: 4px;
+        padding: 10px 14px;
+        margin-bottom: 14px;
+      }
+      .pending-banner.old {
+        border-left-color: var(--red);
+        background: var(--red-bg);
+      }
+      .pending-banner p {
+        margin: 0 0 8px;
+        font-weight: 600;
+      }
+      .pending-banner div {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
       @media (max-width: 640px) {
         .paint-box strong {
           font-size: 17px;
@@ -1529,6 +1601,7 @@
             <div class="stat-value" id="lowStat">0</div>
           </article>
         </section>
+        <section class="pending-banner" id="pendingBanner" hidden></section>
         <section class="toolbar">
           <label class="search"
             ><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
@@ -1709,20 +1782,22 @@
           <div class="paint-box" id="paintAfter"><span>Po lakování</span><strong>—</strong><small></small></div>
           <div class="paint-box result" id="paintUsed"><span>Spotřeba</span><strong>—</strong><small></small></div>
         </div>
-        <div class="field">
+        <div class="scale-bar">
+          <span class="scale-dot" id="scaleDot"></span><span id="scaleStatus">Váha není připojená</span>
+          <select id="scaleBaud" aria-label="Rychlost váhy">
+            <option>1200</option><option>2400</option><option>4800</option><option selected>9600</option><option>19200</option>
+          </select>
+          <button type="button" class="btn btn-secondary btn-small" data-action="scale-connect" id="scaleConnect">Připojit váhu</button>
+        </div>
+        <div class="paint-live" id="paintLive" hidden>— kg<small></small></div>
+        <div class="field" id="paintManual">
           <label for="paintWeight">Hmotnost na váze</label>
           <div class="input-with-suffix">
             <input id="paintWeight" inputmode="decimal" placeholder="Položte barvu na váhu" /><span class="suffix">kg</span>
           </div>
-          <span class="hint">Váha hmotnost doplní sama. Lze ji zapsat i ručně a potvrdit Enterem.</span>
+          <span class="hint">Bez připojené váhy zapište hmotnost ručně.</span>
         </div>
-        <div class="paint-ask" id="paintAsk" hidden>
-          <p>Je to vážení <strong>před</strong>, nebo <strong>po</strong> lakování?</p>
-          <div>
-            <button type="button" class="btn btn-secondary" data-action="paint-before" id="paintBtnBefore">Před</button
-            ><button type="button" class="btn btn-secondary" data-action="paint-after" id="paintBtnAfter">Po</button>
-          </div>
-        </div>
+        <button type="button" class="btn btn-primary" data-action="paint-confirm" id="paintConfirm" disabled>Potvrdit</button>
         <div id="paintInfo" style="margin-top: 14px"></div>
         <div class="form-actions">
           <button type="button" class="btn btn-quiet btn-small danger" data-action="paint-cancel" id="paintCancel" hidden style="margin-right: auto">
@@ -2100,6 +2175,7 @@
           $('#weightStat').innerHTML =
             `${fmt(items.reduce((s, x) => s + (Number(x.weight) || 0), 0))} <small>kg</small>`;
           $('#lowStat').textContent = items.filter(low).length;
+          renderPending();
           $('#resultLabel').textContent =
             `${visible.length} ${visible.length === 1 ? 'položka' : visible.length < 5 ? 'položky' : 'položek'}${query ? ' nalezeno' : ''}`;
           const box = $('#inventory');
@@ -2129,6 +2205,25 @@
                 return `<article class="item ${low(x) ? 'low' : ''}${open ? ' open' : ''}" data-item="${esc(x.id)}" data-action="toggle" data-id="${esc(x.id)}"><div class="product"><span class="swatch" style="background:${esc(colorSwatch(x))}"></span><div class="product-info"><div class="product-name">${esc(x.name)}</div><div class="product-sub">${esc(itemSub(x) || 'Bez doplňujících údajů')}</div></div></div><div class="item-code"><span class="code">${esc(x.code)}</span><span class="code-sub">${esc(x.paintCode || 'Interní štítek')}</span></div><div class="item-weight"><div class="weight-main">${fmt(x.weight)} kg ${low(x) ? '<span class="pill warn">Doplnit</span>' : ''}${x.pending ? `<span class="pill busy" title="Vážení před: ${fmt(x.pending.weight)} kg, ${esc(x.pending.by)}">Lakuje se</span>` : ''}</div><div class="weight-sub"${x.lastDate ? ` title="Naposledy váženo ${dateTime(x.lastDate)}"` : ''}>min. ${fmt(x.minimum)} kg${x.lastDate ? ` · ${dateShort(x.lastDate)}` : ''}</div><div class="stock-meter"><span style="width:${ratio}%"></span></div></div><div class="item-location location">${esc(x.location || '—')}</div><div class="item-actions actions"><button class="btn btn-secondary btn-small" data-action="refill" data-id="${esc(x.id)}" title="Doplnit barvu na sklad">Doplnit</button><button class="btn btn-secondary btn-small" data-action="weigh" data-id="${esc(x.id)}" title="Zaznamenat vážení">Vážit</button><button class="btn btn-quiet btn-small icon-action" data-action="detail" data-id="${esc(x.id)}" title="Detail a historie" aria-label="Detail a historie"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8h.01"/></svg></button></div>${open ? itemMore(x) : ''}</article>`;
               })
               .join('');
+        }
+        // Hlídání nedokončeného lakování: barvy se zapsaným „před“ a chybějícím „po“. Starší než 12 h červeně.
+        const PENDING_OLD = 12 * 3600 * 1000;
+        function renderPending() {
+          const box = $('#pendingBanner'),
+            list = me ? items.filter((x) => x.pending).sort((a, b) => String(a.pending.at).localeCompare(String(b.pending.at))) : [];
+          box.hidden = !list.length;
+          if (!list.length) return (box.innerHTML = '');
+          const old = list.some((x) => Date.now() - new Date(x.pending.at).getTime() > PENDING_OLD);
+          box.classList.toggle('old', old);
+          box.innerHTML =
+            `<p>Chybí vážení PO lakování (${list.length}):${old ? ' některé čeká déle než 12 hodin' : ''}</p><div>` +
+            list
+              .map(
+                (x) =>
+                  `<button class="btn btn-secondary btn-small" data-action="open-pending" data-id="${esc(x.id)}">${esc(x.name)} · před ${fmt(x.pending.weight)} kg · ${esc(x.pending.by)} · ${dateTime(x.pending.at)}</button>`,
+              )
+              .join('') +
+            '</div>';
         }
         function toast(msg, ms = 3200) {
           const t = $('#toast');
@@ -2170,7 +2265,8 @@
             : 'Skutečný zůstatek barvy na skladu v kg (bez obalu). Přepíše evidovaný stav.';
           $('#weightSubmit').textContent = refill ? 'Uložit doplnění' : 'Uložit vážení';
           $('#weightContext').innerHTML = `Aktuální zůstatek: <strong>${fmt(item.weight)} kg</strong>`;
-          $('#newWeightInput').value = refill ? '' : item.weight;
+          // S připojenou váhou se doplnění předvyplní hmotností na váze.
+          $('#newWeightInput').value = refill ? (scaleLive() && scale.value > 0 ? scale.value : '') : item.weight;
           $('#weightNoteInput').value = '';
           $('#weightDialog').showModal();
           setTimeout(() => $('#newWeightInput').select(), 50);
@@ -2506,7 +2602,9 @@
           openPaint(found);
         }
         // ---- Vážení při lakování: „před“ se podrží u barvy, po zadání „po“ se spotřeba odečte ze skladu.
-        let paintValue = null;
+        let paintValue = null,
+          paintLock = null,
+          paintResult = null;
         const paintItem = () => items.find((x) => x.id === $('#paintItemId').value);
         // Převede výstup váhy („ST,+00012.345 kg“, „12,345“, „850 g“…) na kg.
         function parseScale(text) {
@@ -2517,18 +2615,124 @@
           if (/(^|[^k])g\b/i.test(t) && !/kg/i.test(t)) v /= 1000;
           return Number.isFinite(v) && v >= 0 && v < 1e6 ? Math.round(v * 1000) / 1000 : null;
         }
+        // ---- Váha na sériovém portu (Web Serial, Chrome/Edge/Chromium). Čte řádky a hlídá ustálení.
+        const scale = { port: null, value: null, stable: false, at: 0, same: 0, prevAt: 0 };
+        function scaleLine(line) {
+          const v = parseScale(line);
+          if (v === null) return;
+          const now = Date.now(),
+            unstable = /\bUS\b|\?|unst/i.test(line),
+            flagged = /\bST\b/i.test(line);
+          if (v !== scale.value) scale.same = now;
+          const gap = now - scale.prevAt;
+          scale.prevAt = now;
+          scale.value = v;
+          scale.at = now;
+          // Po zápisu se další potvrzení povolí až po sundání barvy nebo změně hmotnosti (ochrana proti dvojímu zápisu).
+          if (paintLock !== null && (v < 0.05 || Math.abs(v - paintLock) > 0.05)) paintLock = null;
+          // Ustálená: váha to sama hlásí (ST), nebo se hodnota 0,8 s nemění, nebo váha posílá jen na tlačítko.
+          scale.stable = !unstable && (flagged || now - scale.same >= 800 || gap > 1500);
+          renderLive();
+        }
+        async function scaleOpen(port) {
+          const baud = Number($('#scaleBaud').value) || 9600;
+          try {
+            await port.open({ baudRate: baud });
+          } catch (err) {
+            if (!/already open/i.test(err.message)) throw err;
+          }
+          scale.port = port;
+          remember('scaleBaud', String(baud));
+          renderLive();
+          const dec = new TextDecoderStream();
+          port.readable.pipeTo(dec.writable).catch(() => {});
+          const reader = dec.readable.getReader();
+          let buf = '';
+          try {
+            for (;;) {
+              const { value, done } = await reader.read();
+              if (done) break;
+              buf += value;
+              const parts = buf.split(/[\r\n\x02\x03]+/);
+              buf = parts.pop();
+              parts.forEach((l) => l.trim() && scaleLine(l));
+              if (buf.length > 200) buf = '';
+            }
+          } catch {}
+          scale.port = null;
+          scale.value = null;
+          renderLive();
+        }
+        async function scaleConnect(ask) {
+          if (!('serial' in navigator)) {
+            if (ask) toast('Tento prohlížeč neumí číst z váhy. Použijte Chrome nebo Edge.', 6000);
+            return;
+          }
+          try {
+            const known = await navigator.serial.getPorts();
+            const port = known[0] || (ask ? await navigator.serial.requestPort() : null);
+            if (port && !scale.port) await scaleOpen(port);
+          } catch (err) {
+            if (ask && err.name !== 'NotFoundError') toast('Váhu se nepodařilo připojit: ' + err.message, 6000);
+          }
+        }
+        $('#scaleBaud').value = recall('scaleBaud') || '9600';
+        if ('serial' in navigator) {
+          navigator.serial.addEventListener('connect', () => scaleConnect(false));
+          scaleConnect(false); // dříve povolená váha se připojí sama
+        } else $('.scale-bar').hidden = true;
+        const scaleLive = () => scale.port && scale.value !== null && Date.now() - scale.at < 5000;
+        function renderLive() {
+          const on = !!scale.port;
+          $('#scaleDot').classList.toggle('on', on);
+          $('#scaleStatus').textContent = on ? 'Váha připojená' : 'Váha není připojená';
+          $('#scaleConnect').hidden = on;
+          $('#scaleBaud').hidden = on;
+          $('#paintLive').hidden = !on;
+          $('#paintManual').hidden = on;
+          $('#paintWeight').inputMode = on ? 'none' : 'decimal';
+          if (on) {
+            const live = scaleLive();
+            $('#paintLive').classList.toggle('stable', live && scale.stable);
+            $('#paintLive').innerHTML = `${live ? fmt(scale.value) : '—'} kg<small>${!live ? 'čekám na data z váhy' : scale.stable ? 'ustáleno' : 'ustaluje se…'}</small>`;
+          }
+          if ($('#paintDialog').open) renderPaint();
+        }
+        setInterval(() => scale.port && $('#paintDialog').open && renderLive(), 1000);
+        // Hmotnost k potvrzení: z váhy (jen ustálená), jinak ruční zápis.
+        function paintCurrent() {
+          if (scale.port) return paintLock === null && scaleLive() && scale.stable && scale.value > 0 ? scale.value : null;
+          return paintValue;
+        }
+        function paintButton() {
+          const x = paintItem(),
+            v = paintCurrent(),
+            btn = $('#paintConfirm');
+          if (!x) return;
+          const after = !!x.pending,
+            bad = after && v !== null && v > x.pending.weight;
+          btn.textContent = v === null ? (after ? 'Zvažte barvu po lakování' : 'Zvažte barvu před lakováním') : `Potvrdit ${after ? 'PO' : 'PŘED'}: ${fmt(v)} kg`;
+          btn.disabled = v === null || bad;
+          if (bad) btn.textContent = `Hmotnost je vyšší než před (${fmt(x.pending.weight)} kg)`;
+          if (scale.port && paintLock !== null) btn.textContent = 'Zapsáno. Sundejte barvu z váhy.';
+        }
         function openPaint(item) {
           document.querySelectorAll('dialog[open]').forEach((d) => d.id !== 'loginDialog' && d.close());
           $('#paintItemId').value = item.id;
           $('#paintWeight').value = '';
           paintValue = null;
+          paintResult = null;
           $('#paintDialog').showModal();
           renderPaint();
+          renderLive();
           setTimeout(() => $('#paintWeight').focus(), 50);
         }
-        function renderPaint(result) {
+        function renderPaint(res) {
           const x = paintItem();
           if (!x) return;
+          if (res !== undefined) paintResult = res;
+          const result = paintResult,
+            paintValue = result ? null : paintCurrent();
           const p = x.pending,
             box = (id, val, small, set) => {
               const el = $(id);
@@ -2546,53 +2750,55 @@
           box('#paintUsed', used, used !== null ? `na skladu ${fmt(result ? x.weight : Math.max(0, x.weight - used))} kg` : '', !!result);
           $('#paintCancel').hidden = !p;
           $('#paintInfo').innerHTML = `<p class="muted-small">Na skladu: <strong>${fmt(x.weight)} kg</strong> · Umístění: ${esc(x.location || '—')} · Minimum: ${fmt(x.minimum)} kg${low(x) ? ' · <strong>pod minimem</strong>' : ''}</p>`;
-          const ask = paintValue !== null && !result;
-          $('#paintAsk').hidden = !ask;
-          $('#paintBtnBefore').disabled = !!p;
-          $('#paintBtnAfter').disabled = !p;
-          $('#paintBtnBefore').className = `btn ${p ? 'btn-secondary' : 'btn-primary'}`;
-          $('#paintBtnAfter').className = `btn ${p ? 'btn-primary' : 'btn-secondary'}`;
+          paintButton();
         }
+        // Ruční zápis hmotnosti (bez váhy). Načtený štítek jiné barvy ji otevře.
+        const WEIGHT_RE = /^[+]?\s*\d+(?:[.,]\d+)?\s*(?:k?g)?$/i;
         $('#paintWeight').addEventListener('keydown', (e) => {
           if (e.key !== 'Enter') return;
           e.preventDefault();
           const raw = e.currentTarget.value.trim(),
             other = items.find((x) => x.code.toUpperCase() === raw.toUpperCase());
-          if (other) return openPaint(other); // načtený štítek jiné barvy
-          const v = parseScale(raw);
-          if (v === null) return toast('Hmotnost se nepodařilo přečíst. Zkuste vážení znovu.');
-          paintValue = v;
-          e.currentTarget.value = fmt(v);
+          if (other) return openPaint(other);
+          if (scale.port) return (e.currentTarget.value = '');
+          if (paintValue === null) return toast('Hmotnost se nepodařilo přečíst. Zapište ji znovu.');
+          paintConfirm();
+        });
+        $('#paintWeight').addEventListener('input', (e) => {
+          const raw = e.currentTarget.value.trim();
+          paintValue = WEIGHT_RE.test(raw) ? parseScale(raw) : null;
+          if (paintValue !== null) paintResult = null;
           renderPaint();
-          const x = paintItem();
-          (x?.pending ? $('#paintBtnAfter') : $('#paintBtnBefore')).focus();
         });
-        $('#paintWeight').addEventListener('input', () => {
-          if (paintValue !== null) {
-            paintValue = null;
-            renderPaint();
-          }
-        });
-        async function paintSave(action) {
-          const x = paintItem();
-          if (!x || paintValue === null) return;
-          const before = x.pending?.weight ?? null,
-            after = paintValue;
+        // Jedno tlačítko: bez rozpracovaného vážení zapíše „před“, s rozpracovaným „po“ a odečte spotřebu.
+        async function paintConfirm() {
+          const x = paintItem(),
+            v = paintCurrent(),
+            btn = $('#paintConfirm');
+          if (!x || v === null || btn.dataset.busy) return;
+          const action = x.pending ? 'paint_after' : 'paint_before',
+            before = x.pending?.weight ?? null;
+          btn.dataset.busy = '1';
+          btn.disabled = true;
           try {
-            const r = await api(action, { body: { id: x.id, weight: paintValue } });
+            const r = await api(action, { body: { id: x.id, weight: v } });
             upsert(r.item);
             paintValue = null;
+            if (scale.port) paintLock = v;
             $('#paintWeight').value = '';
             if (action === 'paint_before') {
-              renderPaint();
-              toast(`Zapsáno před: ${fmt(after)} kg. Po lakování barvu znovu zvažte a načtěte.`, 6000);
+              renderPaint(null);
+              toast(`Zapsáno PŘED: ${fmt(v)} kg. Po lakování barvu znovu zvažte.`, 6000);
             } else {
-              renderPaint({ before, after });
-              toast(`Spotřeba ${fmt(r.used)} kg odečtena. Na skladu ${fmt(r.item.weight)} kg.`, 6000);
+              renderPaint({ before, after: v });
+              toast(`Zapsáno PO: ${fmt(v)} kg. Spotřeba ${fmt(r.used)} kg odečtena.`, 6000);
             }
-            $('#paintWeight').focus();
           } catch (err) {
             toast(err.message, 6000);
+          } finally {
+            delete btn.dataset.busy;
+            renderPaint();
+            $('#paintWeight').focus();
           }
         }
         async function paintCancel() {
@@ -2639,7 +2845,8 @@
           if (!me || e.ctrlKey || e.altKey || e.metaKey) return;
           const t = e.target,
             typing = t.matches?.('input, textarea, select') && t.id !== 'searchInput';
-          if (typing || document.querySelector('dialog[open]')) return;
+          // V okně vážení s připojenou váhou se čtečka zachytí i mimo pole (štítek jiné barvy ji otevře).
+          if (typing || (document.querySelector('dialog[open]') && !$('#paintDialog').open)) return;
           const now = Date.now();
           if (now - scanLast > 80) scanBuf = '';
           scanLast = now;
@@ -2698,7 +2905,7 @@
           }
         }
         function syncPaint() {
-          if ($('#paintDialog').open && paintValue === null && $('#paintAsk').hidden) renderPaint();
+          if ($('#paintDialog').open) renderPaint();
         }
         function upsert(item) {
           const i = items.findIndex((x) => x.id === item.id);
@@ -3264,11 +3471,14 @@
             case 'refill':
               if (item) openWeight(item, true);
               break;
-            case 'paint-before':
-              paintSave('paint_before');
+            case 'paint-confirm':
+              paintConfirm();
               break;
-            case 'paint-after':
-              paintSave('paint_after');
+            case 'scale-connect':
+              scaleConnect(true);
+              break;
+            case 'open-pending':
+              if (item) openPaint(item);
               break;
             case 'paint-cancel':
               paintCancel();
